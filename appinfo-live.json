@@ -1,0 +1,16 @@
+{
+  "id": "io.github.xue9999.crystal.preview",
+  "version": "0.16.0",
+  "vendor": "Crystal contributors",
+  "type": "native",
+  "main": "liquid-glass-bench",
+  "title": "Crystal Preview",
+  "appDescription": "An independent native launcher preview for Glasshouse",
+  "icon": "icon.png",
+  "visible": true,
+  "noSplashOnLaunch": true,
+  "spinnerOnLaunch": false,
+  "nativeLifeCycleInterfaceVersion": 2,
+  "requiredMemory": 192,
+  "requiredACG": []
+}

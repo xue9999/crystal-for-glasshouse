@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Crystal Preview</title>
+<style>
+* { box-sizing: border-box }
+body {
+  margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
+  font: 2.5vh/1.5 sans-serif; background: #080e17; color: #f7fbff; text-align: center;
+}
+main {
+  padding: 6vh 5vw; width: 60vw; border: 1px solid #405068; border-radius: 4vh;
+  background: linear-gradient(155deg, #1d2c40, #101725);
+}
+h1 { margin: 0; font-size: 4.7vh; font-weight: normal }
+p { margin: 1.4vh auto 4vh; color: #cdd9e7 }
+button {
+  background: #29394c; color: white; font: inherit; margin: 0 0.6vw;
+  border: 0.25vh solid #5c6e84; border-radius: 5vh; padding: 1.2vh 2.4vw;
+}
+button:focus { background: #d3ebff; color: #0c2036; border-color: white; outline: none }
+footer { margin-top: 4vh; color: #b7c8db; font-size: 2.1vh }
+.waiting { background: black }
+.waiting main { visibility: hidden }
+</style>
+</head>
+<body>
+<main>
+  <h1>Crystal Preview</h1>
+  <p id="status" role="status">Upload this page as a custom launcher in Glasshouse.</p>
+  <div id="actions" hidden>
+    <button id="open" type="button">Open Crystal</button>
+    <button id="lg" type="button">LG Home</button>
+  </div>
+  <footer>Hold Home to return to LG Home.</footer>
+</main>
+<script>
+/* Glasshouse injects its launcher API and heartbeat. Stay on this page. */
+(function () {
+  'use strict';
+  var kit = window.Glasshouse;
+  if (!kit || !kit.open || !kit.lgHome || !kit.catalogue) return;
+
+  var appId = 'io.github.xue9999.crystal.preview';
+  var status = document.getElementById('status');
+  var open = document.getElementById('open');
+  var lg = document.getElementById('lg');
+  var covered = kit.isCovered();
+  var requested = true;
+  var pending = null;
+  var lastStart = 0;
+  // A fast exit may also reload the bridge. Do not retry in a loop.
+  var stamp = appId + '.lastStart';
+  try { lastStart = Number(window.sessionStorage.getItem(stamp)) || 0; } catch (ignore) {}
+
+  document.getElementById('actions').hidden = false;
+
+  function show(message) {
+    document.body.className = '';
+    status.textContent = message;
+    open.focus();
+  }
+
+  function cancel() {
+    if (!pending) return;
+    clearTimeout(pending.timeout);
+    clearTimeout(pending.hint);
+    pending = null;
+  }
+
+  function launch(useLG) {
+    if (covered || document.hidden || (pending && (!useLG || pending.useLG))) return;
+    cancel();
+    requested = false;
+    var attempt = { useLG: useLG };
+    pending = attempt;
+    lastStart = Date.now();
+    try { window.sessionStorage.setItem(stamp, String(lastStart)); } catch (ignore) {}
+
+    function current() {
+      return pending === attempt && !covered && !document.hidden;
+    }
+    function failed(reason) {
+      if (!current()) return;
+      cancel();
+      show(reason);
+    }
+    function opened(err) {
+      // A successful API reply is not proof that the app reached the foreground.
+      if (err) failed(useLG ? 'LG Home could not open.' : 'Crystal could not open. Check the installation and try again.');
+    }
+
+    document.body.className = 'waiting';
+    attempt.hint = setTimeout(function () {
+      if (current()) show(useLG ? 'Opening LG Home…' : 'Opening Crystal…');
+    }, 1600);
+    attempt.timeout = setTimeout(function () {
+      failed(useLG ? 'LG Home did not appear.' : 'Crystal did not appear. Try again or choose LG Home.');
+    }, 10000);
+
+    if (useLG) {
+      kit.lgHome(opened);
+      return;
+    }
+    kit.catalogue(function (err, list) {
+      if (!current()) return;
+      if (err || !list || !list.apps) return failed('Glasshouse could not load the app list. Try again in a moment.');
+      for (var i = 0; i < list.apps.length; i++) {
+        if (list.apps[i].id === appId) {
+          kit.open('app', appId, opened);
+          return;
+        }
+      }
+      failed('Install Crystal Preview on this TV, then choose Open Crystal.');
+    });
+  }
+
+  function resume() {
+    if (covered || document.hidden) {
+      cancel();
+      return;
+    }
+    if (pending) return;
+    // Uncovering alone can mean Back, an app crash or a screen saver.
+    // Only the first load and a Home request start Crystal automatically.
+    var elapsed = Date.now() - lastStart;
+    if (requested && (!lastStart || elapsed < 0 || elapsed >= 10000)) {
+      launch(false);
+    } else {
+      requested = false;
+      show('Choose a home screen.');
+    }
+  }
+
+  kit.onHome(function () {
+    if (pending) return;
+    requested = true;
+    resume();
+  });
+  kit.onCovered(function (value) {
+    covered = value;
+    resume();
+  });
+  document.addEventListener('visibilitychange', resume);
+  document.addEventListener('keydown', function (e) {
+    if (covered || document.hidden) return;
+    if (e.keyCode === 37 || e.keyCode === 38) open.focus();
+    else if (e.keyCode === 39 || e.keyCode === 40) lg.focus();
+    else if (e.keyCode === 13) {
+      if (!e.repeat) launch(document.activeElement === lg);
+    } else if (e.keyCode === 461 || e.keyCode === 27) launch(true);
+    else return;
+    e.preventDefault();
+  });
+  open.onclick = function () { launch(false); };
+  lg.onclick = function () { launch(true); };
+  open.onmouseover = lg.onmouseover = function () { this.focus(); };
+  resume();
+})();
+</script>
+</body>
+</html>

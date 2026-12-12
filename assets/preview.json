@@ -1,0 +1,5 @@
+{
+  "date": "Saturday, 12 December",
+  "weather": {"ok": true, "source": "ha", "city": "Lakeside", "condition": "sunny", "temp": 21},
+  "samples": [0], "captures": [0]
+}

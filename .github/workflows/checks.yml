@@ -1,0 +1,48 @@
+name: Crystal checks
+
+'on': [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install build dependencies
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libfreetype6-dev pkg-config
+          python3 -m pip install -r requirements.txt
+
+      - name: Check native code
+        run: |
+          cargo fmt --check
+          cargo test --locked
+          cflags=$(pkg-config --cflags freetype2)
+          read -r -a includes <<< "$cflags"
+          cc -std=gnu99 -Wall -Werror -fsyntax-only "${includes[@]}" live-clock.c
+
+      - name: Test artwork, launcher bridge and fixture tools
+        run: |
+          node --test test-live-atlas.mjs tests/*.test.mjs
+          python3 -m unittest discover -s tests
+
+      - name: Build the demo artwork
+        run: |
+          python3 scripts/build-fixture.py "$RUNNER_TEMP/fixture" --wallpaper assets/dusk.png
+          node finish-live-atlas.mjs "$RUNNER_TEMP/fixture"
